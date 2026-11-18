@@ -28,9 +28,14 @@ export async function PATCH(request: Request) {
   const fullName = String(body.fullName ?? "").trim();
   const email = normalizeEmail(String(body.email ?? ""));
   const phone = String(body.phone ?? "").trim();
+  const identityDocument = String(body.identityDocument ?? "").trim();
+  const hasRtn = Object.prototype.hasOwnProperty.call(body, "rtn");
+  const rtn = String(body.rtn ?? "").trim();
   if (!fullName || fullName.length > 160) return NextResponse.json({ error: "Escribe tu nombre (máximo 160 caracteres)." }, { status: 400 });
   if (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: "Escribe un correo válido." }, { status: 400 });
   if (phone.length > 40) return NextResponse.json({ error: "El teléfono no puede superar 40 caracteres." }, { status: 400 });
+  if ((identityDocument && identityDocument.length < 4) || identityDocument.length > 80 || /[\u0000-\u001F\u007F]/.test(identityDocument)) return NextResponse.json({ error: "Escribe un número de identidad válido (máximo 80 caracteres)." }, { status: 400 });
+  if (rtn.length > 30 || /[\u0000-\u001F\u007F]/.test(rtn)) return NextResponse.json({ error: "El RTN no puede superar 30 caracteres ni incluir caracteres de control." }, { status: 400 });
 
   const connection = await getDatabase().getConnection();
   let emailChanged = false;
@@ -48,7 +53,7 @@ export async function PATCH(request: Request) {
       await connection.execute("UPDATE account_tokens SET consumed_at=NOW(3) WHERE user_id=? AND purpose='EMAIL_VERIFICATION' AND consumed_at IS NULL", [customer.userId]);
       const token = randomBytes(32).toString("hex");
       await connection.execute("INSERT INTO account_tokens (user_id,purpose,token_hash,expires_at,created_at) VALUES (?,'EMAIL_VERIFICATION',?,?,NOW(3))", [customer.userId, hashText(token), new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)]);
-      await connection.execute("UPDATE customers SET phone=?, billing_name=?, updated_at=NOW(3) WHERE user_id=?", [phone || null, fullName, customer.userId]);
+      await connection.execute("UPDATE customers SET phone=?, billing_name=?, identity_document=COALESCE(?,identity_document), rtn=IF(?,?,rtn), updated_at=NOW(3) WHERE user_id=?", [phone || null, fullName, identityDocument || null, hasRtn, rtn || null, customer.userId]);
       await connection.commit();
       try {
         const verificationUrl = new URL("/api/auth/verify-email", getAppBaseUrl(request));
@@ -61,7 +66,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true, emailVerificationRequired: true, emailSent: true, message: "Tus datos se guardaron. Confirma el nuevo correo desde el enlace que te enviamos." });
     }
     await connection.execute("UPDATE users SET full_name=?, updated_at=NOW(3) WHERE id=?", [fullName, customer.userId]);
-    await connection.execute("UPDATE customers SET phone=?, billing_name=?, updated_at=NOW(3) WHERE user_id=?", [phone || null, fullName, customer.userId]);
+    await connection.execute("UPDATE customers SET phone=?, billing_name=?, identity_document=COALESCE(?,identity_document), rtn=IF(?,?,rtn), updated_at=NOW(3) WHERE user_id=?", [phone || null, fullName, identityDocument || null, hasRtn, rtn || null, customer.userId]);
     await connection.commit();
     return NextResponse.json({ ok: true, emailVerificationRequired: false, message: "Tus datos se actualizaron." });
   } catch (error) {

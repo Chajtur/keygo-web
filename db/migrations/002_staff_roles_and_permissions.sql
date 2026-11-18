@@ -23,7 +23,7 @@ INSERT INTO roles (code, description, active) VALUES
   ('ADMINISTRADOR_EMPRESA', 'Administra empleados, roles, configuración y operación completa.', TRUE),
   ('BODEGA_MIAMI', 'Recibe, mide, identifica y ubica paquetes en la bodega de Miami.', TRUE),
   ('OPERACIONES_LOGISTICAS', 'Coordina consolidaciones, despachos, tránsito y arribo a Honduras.', TRUE),
-  ('BODEGA_HONDURAS', 'Recibe, clasifica y prepara paquetes en la bodega de Honduras.', TRUE),
+  ('BODEGA_HONDURAS', 'Escanea y recibe cajas consolidadas, clasifica y prepara paquetes en Honduras.', TRUE),
   ('FINANZAS', 'Emite cargos finales y revisa, aprueba o rechaza comprobantes de pago.', TRUE),
   ('ENTREGAS_HONDURAS', 'Entrega paquetes liberados y registra la evidencia de entrega.', TRUE)
 ON DUPLICATE KEY UPDATE description = VALUES(description), active = TRUE;

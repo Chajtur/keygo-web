@@ -1,32 +1,39 @@
 # Roles operativos de KeyGo
 
-Aplicar `migrations/002_staff_roles_and_permissions.sql` después del esquema inicial y luego `migrations/004_miami_warehouse_address.sql` para agregar estado/código postal y actualizar la dirección de Miami. La ubicación es `5145 Firestone Aly, St. Cloud, Florida 34771`.
+Después del esquema inicial, aplicar las migraciones en orden: `002_staff_roles_and_permissions.sql`, `003_support_faqs.sql`, `004_miami_warehouse_address.sql`, `005_customer_rtn.sql`, `006_customer_directory_permission.sql` y `007_manual_shipment_requests.sql`. Las migraciones 005, 006 y 007 agregan el RTN opcional, el permiso del directorio de clientes y la creación de solicitudes de despacho por personal, respectivamente. La ubicación es `5145 Firestone Aly, St. Cloud, Florida 34771`.
 
 | Rol | Funciones permitidas |
 |---|---|
 | `ADMINISTRADOR_EMPRESA` | Administrar personal y roles; acceso a todos los permisos operativos y reportes. Asignar también las bodegas correspondientes en `user_warehouse_access`. |
 | `BODEGA_MIAMI` | Recibir paquetes preregistrados, capturar medidas, ubicar paquetes, revisar paquetes no identificados, preparar consolidaciones y apoyar el despacho desde Miami. |
 | `OPERACIONES_LOGISTICAS` | Coordinar consolidaciones y despachos, actualizar el seguimiento del tránsito y registrar la recepción de carga en Honduras. |
-| `BODEGA_HONDURAS` | Registrar ubicación y recepción física en Honduras y preparar paquetes para retiro o entrega. |
+| `BODEGA_HONDURAS` | Escanear y recibir cajas consolidadas, registrar su ubicación y preparar paquetes para retiro o entrega. |
 | `FINANZAS` | Finalizar facturas con cargos reales al arribo; revisar comprobantes, confirmar pagos y consultar reportes financieros. |
 | `ENTREGAS_HONDURAS` | Preparar entregas, confirmar entrega de paquetes liberados y registrar identidad del receptor y evidencia. |
-| `ATENCION_CLIENTE` | Mantener FAQs publicadas y atender, asignar y responder tickets de clientes. |
+| `ATENCION_CLIENTE` | Consultar clientes y casilleros, crear solicitudes de despacho a petición del cliente, mantener FAQs publicadas y atender, asignar y responder tickets. |
 
 Los empleados pueden tener más de un rol. La restricción por bodega es adicional al permiso: asignar `BODEGA_MIAMI` sin acceso a `MIA` no autoriza registrar recepciones allí. Para las tareas financieras y de entrega se mantiene la regla de negocio: no se valida ni registra pago antes de emitir el monto final en Honduras; un paquete solo se entrega después de confirmar que su propio saldo está cubierto.
 
-Estado de implementación: la migración 002 carga roles/permisos operativos y prepara las bodegas lógicas `MIA` y `TGU`; la migración 003 agrega FAQs y permisos de soporte; la migración 004 guarda la dirección estructurada de Miami. La dirección física de TGU queda como “Pendiente de configurar” hasta que KeyGo proporcione la dirección real. El sistema incluye acceso separado para empleados en `/empleados/ingresar`, protección de las páginas `/operacion`, CRUD de personal con desactivación lógica, FAQ pública con CRUD interno y tickets de soporte con conversación, notas internas, asignación y estados. Las migraciones aún deben aplicarse en cada entorno y los flujos deben probarse con cuentas autorizadas.
+Estado de implementación: la migración 002 carga roles/permisos operativos y prepara las bodegas lógicas `MIA` y `TGU`; la migración 003 agrega FAQs y permisos de soporte; la migración 004 guarda la dirección estructurada de Miami; la migración 005 agrega el campo opcional de RTN del cliente; la migración 006 autoriza el directorio de clientes para administración y atención al cliente; y la migración 007 habilita que atención al cliente y operaciones creen solicitudes en nombre de clientes. En `/operacion/solicitudes-manuales` el personal busca al cliente, ve los paquetes disponibles en Miami, elige el transporte, puede pedir consolidación y registra si fue por llamada o revisión de antigüedad. Los paquetes con más de 30 días se resaltan y pueden seleccionarse con el motivo de antigüedad; la solicitud entra a la misma cola de planificación de lotes. Es una creación manual confirmada por un empleado, no un despacho automático: el sistema no asigna transporte ni una tarifa por cuenta propia. El portal operativo también incluye el directorio paginado de clientes, búsqueda por nombre/correo/teléfono/casillero y ficha con preregistros y paquetes asociados, sin exponer identidad ni RTN. Los despachos consolidados generan una etiqueta imprimible Code 128 con el código de consolidación; la recepción en Honduras permite escanear ese código, revisar los paquetes incluidos y confirmar su ingreso a la bodega TGU. La dirección física de TGU queda como “Pendiente de configurar” hasta que KeyGo proporcione la dirección real. El sistema incluye acceso separado para empleados en `/empleados/ingresar`, protección de las páginas `/operacion`, CRUD de personal con desactivación lógica, FAQ pública con CRUD interno y tickets de soporte con conversación, notas internas, asignación y estados. Las migraciones aún deben aplicarse en cada entorno y los flujos deben probarse con cuentas autorizadas.
 
 ## Endpoints operativos
 
-Todas las rutas requieren una sesión activa, cuenta verificada, permiso RBAC y acceso a la bodega indicada. El identificador público es UUID; nunca se acepta el ID incremental interno.
+Todas las rutas requieren una sesión activa, cuenta verificada y permiso RBAC; las operaciones de bodega también validan acceso a la bodega indicada. El identificador público es UUID; nunca se acepta el ID incremental interno.
 
 | Método y ruta | Permiso / bodega | Acción |
 |---|---|---|
 | `GET /api/operation/staff` | `staff.manage` | Lista personal, catálogo de roles y bodegas activas. |
+| `GET /api/operation/customers` | `customers.read` | Lista clientes con casillero, búsqueda y paginación. |
+| `GET /api/operation/customers/:publicId` | `customers.read` | Consulta contacto, casillero, preregistros y paquetes asociados del cliente. |
+| `GET /api/operation/dispatch-requests/manual?q=…` | `shipments.request_on_behalf` | Busca clientes para registrar una solicitud asistida. |
+| `GET /api/operation/dispatch-requests/manual?customerPublicId=…` | `shipments.request_on_behalf` | Devuelve paquetes disponibles en Miami y su antigüedad en bodega. |
+| `POST /api/operation/dispatch-requests/manual` | `shipments.request_on_behalf` | Crea solicitud por llamada o por antigüedad superior a 30 días, registra al empleado y la añade a la cola de despachos. |
+| `GET /api/operation/consolidations/:publicId/label` | `shipments.dispatch` / MIA | Devuelve los datos de la etiqueta imprimible y los paquetes activos de la consolidación. |
+| `GET /api/operation/consolidations/scan?code=KG-C-…` | `shipments.receive_honduras` / TGU | Busca la caja por código de barras y lista los paquetes incluidos antes de registrar su recepción. |
 | `POST /api/operation/staff` | `staff.manage` | Crea usuario con contraseña inicial, roles y bodegas. |
 | `PATCH /api/operation/staff/:publicId` | `staff.manage` | Edita nombre, estado, contraseña, roles y bodegas. |
 | `DELETE /api/operation/staff/:publicId` | `staff.manage` | Desactiva al empleado y revoca sus sesiones; no elimina historial. |
-| `PATCH /api/operation/shipments/:publicId/status` | permiso según transición / MIA o TGU | Valida transición, guarda evento y actualiza paquetes. Al recibir en TGU mueve ubicación física. |
+| `PATCH /api/operation/shipments/:publicId/status` | permiso según transición / MIA o TGU | Valida transición, guarda evento y actualiza paquetes. El escaneo de una caja en TGU puede registrar su arribo y recepción en bodega; al recibir, mueve los paquetes a la ubicación física. |
 | `POST /api/operation/invoices` | `invoices.finalize` / TGU | Emite el cargo definitivo, con monto individual por cada paquete, solo después de recibir el envío en Honduras. |
 | `GET /api/operation/payments` | `payments.review` / TGU | Lista comprobantes pendientes y los paquetes de la orden. |
 | `PATCH /api/operation/payments/:publicId/review` | `payments.review` / TGU | `{ "action": "APPROVE" }` asigna el pago por paquete y libera cada saldo cubierto; `{ "action": "REJECT", "reason": "..." }` rechaza con motivo. |

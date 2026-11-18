@@ -8,7 +8,7 @@ type Context = { params: Promise<{ publicId: string }> };
 const transitions: Record<string, { permission: string; warehouse: string; next: string[] }> = {
   ASSIGNED: { permission: "shipments.dispatch", warehouse: "MIA", next: ["READY_TO_DISPATCH"] },
   READY_TO_DISPATCH: { permission: "shipments.dispatch", warehouse: "MIA", next: ["DISPATCHED"] },
-  DISPATCHED: { permission: "shipments.update_tracking", warehouse: "TGU", next: ["IN_TRANSIT"] },
+  DISPATCHED: { permission: "shipments.update_tracking", warehouse: "TGU", next: ["IN_TRANSIT", "ARRIVED_HN"] },
   IN_TRANSIT: { permission: "shipments.update_tracking", warehouse: "TGU", next: ["CUSTOMS_HN", "ARRIVED_HN"] },
   CUSTOMS_HN: { permission: "shipments.receive_honduras", warehouse: "TGU", next: ["ARRIVED_HN"] },
   ARRIVED_HN: { permission: "shipments.receive_honduras", warehouse: "TGU", next: ["RECEIVED_HN"] },
@@ -28,7 +28,9 @@ export async function PATCH(request: Request, context: Context) {
     if (!rows.length) { await connection.rollback(); return NextResponse.json({ error: "No se encontró el envío." }, { status: 404 }); }
     const current = rows[0].status, transition = transitions[current];
     if (!transition || !transition.next.includes(requestedStatus)) { await connection.rollback(); return NextResponse.json({ error: `No se permite cambiar el envío de ${current} a ${requestedStatus}.` }, { status: 409 }); }
-    const auth = await authorizeStaffPermission(transition.permission, transition.warehouse);
+    const arrivalAtWarehouse = requestedStatus === "ARRIVED_HN" && ["DISPATCHED", "IN_TRANSIT", "CUSTOMS_HN"].includes(current);
+    const permission = arrivalAtWarehouse ? "shipments.receive_honduras" : transition.permission;
+    const auth = await authorizeStaffPermission(permission, transition.warehouse);
     if (!auth.ok) { await connection.rollback(); return NextResponse.json({ error: auth.status === 401 ? "Inicia sesión con una cuenta de empleado." : "Tu rol o bodega no permite este cambio." }, { status: auth.status }); }
     const shipmentId = Number(rows[0].id);
     await connection.execute("UPDATE shipments SET status=?, version=version+1 WHERE id=?", [requestedStatus, shipmentId]);

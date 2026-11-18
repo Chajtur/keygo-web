@@ -10,6 +10,7 @@ type NoticePayload = { title?: unknown; detail?: unknown; message?: unknown; pac
 
 const titles: Record<string, string> = {
   RECEIVED_USA: "Paquete recibido en Miami", CONSOLIDATING: "Paquete en consolidación", CONSOLIDATED: "Consolidación completada",
+  SHIPMENT_REQUESTED: "Solicitud de despacho registrada",
   READY_TO_DISPATCH: "Paquete listo para despacho", DISPATCHED: "Paquete despachado", IN_TRANSIT: "Paquete en tránsito",
   CUSTOMS_HN: "Paquete en proceso de aduanas", ARRIVED_HN: "Tu carga llegó a Honduras", RECEIVED_HN: "Paquete recibido en Honduras",
   INVOICE_ISSUED: "Cargo final disponible", PAYMENT_PENDING: "Pago pendiente", PAYMENT_CONFIRMED: "Pago confirmado",

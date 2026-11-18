@@ -18,8 +18,12 @@ export async function POST(request: Request) {
     const fullName = String(body?.fullName ?? "").trim();
     const email = normalizeEmail(String(body?.email ?? ""));
     const phone = String(body?.phone ?? "").trim();
+    const identityDocument = String(body?.identityDocument ?? "").trim();
+    const rtn = String(body?.rtn ?? "").trim();
     const password = String(body?.password ?? "");
-    if (!fullName || !email || !phone || !password) return NextResponse.json({ error: "Todos los campos son requeridos." }, { status: 400 });
+    if (!fullName || !email || !phone || !identityDocument || !password) return NextResponse.json({ error: "Todos los campos son requeridos." }, { status: 400 });
+    if (identityDocument.length < 4 || identityDocument.length > 80 || /[\u0000-\u001F\u007F]/.test(identityDocument)) return NextResponse.json({ error: "Escribe un número de identidad válido (máximo 80 caracteres)." }, { status: 400 });
+    if (rtn.length > 30 || /[\u0000-\u001F\u007F]/.test(rtn)) return NextResponse.json({ error: "El RTN no puede superar 30 caracteres ni incluir caracteres de control." }, { status: 400 });
     if (password.length < 8) return NextResponse.json({ error: "La contraseña debe tener al menos 8 caracteres." }, { status: 400 });
     const token = randomBytes(32).toString("hex");
     const verificationUrl = verificationUrlFor(token, request);
@@ -35,9 +39,9 @@ export async function POST(request: Request) {
     );
     const userId = Number((userResult as { insertId: number }).insertId);
     const [customerResult] = await connection.execute(
-      `INSERT INTO customers (public_id, user_id, phone, billing_name, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [randomUUID(), userId, phone, fullName, now, now],
+      `INSERT INTO customers (public_id, user_id, phone, billing_name, identity_document, rtn, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [randomUUID(), userId, phone, fullName, identityDocument, rtn || null, now, now],
     );
     const customerId = Number((customerResult as { insertId: number }).insertId);
     const lockerCode = `KG-${String(customerId).padStart(6, "0")}`;

@@ -12,6 +12,8 @@ export default function RegisterPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [identityDocument, setIdentityDocument] = useState("");
+  const [rtn, setRtn] = useState("");
   const [password, setPassword] = useState("");
   const [result, setResult] = useState<{ lockerCode?: string; emailSent?: boolean; verificationUrl?: string } | null>(null);
   const [resendNotice, setResendNotice] = useState("");
@@ -39,7 +41,7 @@ export default function RegisterPage() {
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, email, phone, password }),
+        body: JSON.stringify({ fullName, email, phone, identityDocument, rtn, password }),
       });
 
       const payload = await response.json();
@@ -73,6 +75,8 @@ export default function RegisterPage() {
               <label>Nombre completo<div className="input-wrap"><UserRound size={18} /><input required placeholder="Tu nombre y apellido" autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} /></div></label>
               <label>Correo electronico<div className="input-wrap"><Mail size={18} /><input required type="email" placeholder="nombre@correo.com" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></div></label>
               <label>Telefono<div className="input-wrap"><Phone size={18} /><input required type="tel" placeholder="+504 0000-0000" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} /></div></label>
+              <label>Número de identidad<div className="input-wrap"><UserRound size={18} /><input required type="text" inputMode="text" autoComplete="off" maxLength={80} placeholder="Escribe el número como aparece en tu documento" value={identityDocument} onChange={(event) => setIdentityDocument(event.target.value)} /></div><small>Lo usaremos para identificarte y validar la entrega de tus paquetes.</small></label>
+              <label>RTN (opcional)<div className="input-wrap"><UserRound size={18} /><input type="text" inputMode="text" autoComplete="off" maxLength={30} placeholder="RTN, si necesitas factura con RTN" value={rtn} onChange={(event) => setRtn(event.target.value)} /></div><small>Ingresa tu RTN si necesitas que tus facturas lo incluyan para deducir impuestos. Puedes dejarlo vacío.</small></label>
               <label>Crea una contrasena<div className="input-wrap"><LockKeyhole size={18} /><input required minLength={8} type="password" placeholder="Minimo 8 caracteres" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></div></label>
               <label className="check-label terms"><input required type="checkbox" /> Acepto los terminos y la politica de privacidad.</label>
               {error ? <p className="auth-error" style={{ color: "#b42318", marginTop: -8, fontSize: 13, fontWeight: 700 }}>{error}</p> : null}

@@ -5,14 +5,15 @@ import { authorizeStaffPermission } from "@/server/auth";
 import { getDatabase } from "@/server/db/mysql";
 
 export const dynamic = "force-dynamic";
-type RequestRow = RowDataPacket & { publicId: string; code: string; method: "AIR" | "SEA"; requestedAt: string; customerName: string; consolidationCode: string | null; packageCount: number; packageCodes: string; totalWeightKg: string | null; totalVolumeM3: string | null };
+type RequestRow = RowDataPacket & { publicId: string; code: string; method: "AIR" | "SEA"; requestedAt: string; customerName: string; consolidationCode: string | null; consolidationPublicId: string | null; packageCount: number; packageCodes: string; totalWeightKg: string | null; totalVolumeM3: string | null };
+type BatchShipmentRow = RowDataPacket & { batchCode: string; publicId: string; shipmentCode: string; customerName: string; consolidationCode: string | null; consolidationPublicId: string | null; packageCount: number; packageCodes: string };
 
 export async function GET() {
   const auth = await authorizeStaffPermission("shipments.dispatch", "MIA");
   if (!auth.ok) return NextResponse.json({ error: auth.status === 401 ? "Inicia sesión con una cuenta de empleado." : "Tu rol no permite planificar despachos en Miami." }, { status: auth.status });
   const [requests] = await getDatabase().execute<RequestRow[]>(`
     SELECT s.public_id publicId,s.code,s.method,DATE_FORMAT(s.requested_at,'%Y-%m-%d %H:%i:%s') requestedAt,
-           u.full_name customerName,co.code consolidationCode,COUNT(p.id) packageCount,
+           u.full_name customerName,co.code consolidationCode,co.public_id consolidationPublicId,COUNT(p.id) packageCount,
            GROUP_CONCAT(p.code ORDER BY p.code SEPARATOR ', ') packageCodes,
            SUM(m.weight_kg) totalWeightKg,SUM(m.length_cm*m.width_cm*m.height_cm)/1000000 totalVolumeM3
     FROM shipments s
@@ -33,7 +34,22 @@ export async function GET() {
     LEFT JOIN package_measurements m ON m.id=sp.confirmed_measurement_id
     WHERE b.status='OPEN'
     GROUP BY b.id ORDER BY b.id DESC`);
-  return NextResponse.json({ requests, batches }, { headers: { "Cache-Control": "no-store" } });
+  const [batchShipments] = await getDatabase().execute<BatchShipmentRow[]>(`
+    SELECT b.code batchCode,s.public_id publicId,s.code shipmentCode,u.full_name customerName,
+           co.public_id consolidationPublicId,co.code consolidationCode,
+           COUNT(p.id) packageCount,GROUP_CONCAT(p.code ORDER BY p.code SEPARATOR ', ') packageCodes
+    FROM dispatch_batches b
+    JOIN batch_shipments bs ON bs.batch_id=b.id
+    JOIN shipments s ON s.id=bs.shipment_id
+    JOIN customers c ON c.id=s.customer_id
+    JOIN users u ON u.id=c.user_id
+    LEFT JOIN consolidations co ON co.id=s.consolidation_id
+    JOIN shipment_packages sp ON sp.shipment_id=s.id
+    JOIN packages p ON p.id=sp.package_id
+    WHERE b.status='OPEN'
+    GROUP BY b.id,s.id
+    ORDER BY b.id DESC,s.requested_at,s.id`);
+  return NextResponse.json({ requests, batches, batchShipments }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {

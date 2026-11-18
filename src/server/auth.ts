@@ -37,6 +37,8 @@ export interface CurrentCustomer {
   email: string;
   fullName: string;
   phone: string | null;
+  identityDocument: string | null;
+  rtn: string | null;
   lockerCode: string;
   emailVerified: boolean;
 }
@@ -46,6 +48,7 @@ export interface CurrentStaff {
   email: string;
   fullName: string;
   roleCodes: string;
+  permissionCodes: string;
 }
 
 export async function getCurrentStaff(): Promise<CurrentStaff | null> {
@@ -54,11 +57,14 @@ export async function getCurrentStaff(): Promise<CurrentStaff | null> {
   const database = getDatabase();
   const [rows] = await database.execute<(RowDataPacket & CurrentStaff)[]>(`
     SELECT u.id userId, u.email_normalized email, u.full_name fullName,
-           GROUP_CONCAT(DISTINCT r.code ORDER BY r.code SEPARATOR ',') roleCodes
+           GROUP_CONCAT(DISTINCT r.code ORDER BY r.code SEPARATOR ',') roleCodes,
+           COALESCE(GROUP_CONCAT(DISTINCT p.code ORDER BY p.code SEPARATOR ','), '') permissionCodes
     FROM sessions s
     JOIN users u ON u.id=s.user_id
     JOIN user_roles ur ON ur.user_id=u.id
     JOIN roles r ON r.id=ur.role_id AND r.active=TRUE
+    LEFT JOIN role_permissions rp ON rp.role_id=r.id
+    LEFT JOIN permissions p ON p.id=rp.permission_id
     WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>NOW(3)
       AND u.status='ACTIVE' AND u.email_verified_at IS NOT NULL
     GROUP BY u.id LIMIT 1`, [hashToken(token)]);
@@ -72,7 +78,7 @@ export async function getCurrentCustomer(): Promise<CurrentCustomer | null> {
   if (!token) return null;
   const [rows] = await getDatabase().execute<(RowDataPacket & CurrentCustomer)[]>(`
     SELECT u.id userId, c.id customerId, u.email_normalized email, u.full_name fullName,
-           c.phone, l.code lockerCode, (u.email_verified_at IS NOT NULL) emailVerified
+           c.phone, c.identity_document identityDocument, c.rtn, l.code lockerCode, (u.email_verified_at IS NOT NULL) emailVerified
     FROM sessions s
     JOIN users u ON u.id = s.user_id
     JOIN customers c ON c.user_id = u.id
