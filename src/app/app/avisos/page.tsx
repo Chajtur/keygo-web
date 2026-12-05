@@ -13,7 +13,8 @@ const titles: Record<string, string> = {
   SHIPMENT_REQUESTED: "Solicitud de despacho registrada",
   READY_TO_DISPATCH: "Paquete listo para despacho", DISPATCHED: "Paquete despachado", IN_TRANSIT: "Paquete en tránsito",
   CUSTOMS_HN: "Paquete en proceso de aduanas", ARRIVED_HN: "Tu carga llegó a Honduras", RECEIVED_HN: "Paquete recibido en Honduras",
-  INVOICE_ISSUED: "Cargo final disponible", PAYMENT_PENDING: "Pago pendiente", PAYMENT_CONFIRMED: "Pago confirmado",
+  INVOICE_ISSUED: "Cargo final disponible", PAYMENT_PENDING: "Pago pendiente", PAYMENT_REPORTED: "Comprobante enviado para revisión",
+  PAYMENT_REJECTED: "Comprobante necesita corrección", PAYMENT_CONFIRMED: "Pago confirmado", PICKUP_REQUESTED: "Solicitud de retiro recibida",
   READY_FOR_PICKUP: "Paquete listo para retirar", OUT_FOR_DELIVERY: "Paquete en ruta de entrega", DELIVERED: "Paquete entregado",
 };
 
@@ -42,7 +43,7 @@ export default async function NoticesPage() {
       const title = String(payload.title || titles[notice.eventType] || notice.eventType.replaceAll("_", " ").toLowerCase());
       const detail = String(payload.detail || payload.message || notice.observation || (notice.packageCode ? `Paquete ${notice.packageCode}` : "Actualización de tu cuenta."));
       const packageCode = String(payload.packageCode || payload.code || notice.packageCode || "");
-      const href = ["PAYMENT_PENDING", "INVOICE_ISSUED"].includes(notice.eventType) ? "/app/pagos/nuevo" : notice.eventType === "READY_FOR_PICKUP" ? "/app/retiros/nuevo" : "/app/paquetes";
+      const href = ["PAYMENT_PENDING", "INVOICE_ISSUED", "PAYMENT_REJECTED"].includes(notice.eventType) ? "/app/pagos/nuevo" : ["READY_FOR_PICKUP", "PICKUP_REQUESTED"].includes(notice.eventType) ? "/app/retiros/nuevo" : "/app/paquetes";
       const Icon = notice.eventType.includes("PAYMENT") || notice.eventType.includes("INVOICE") ? WalletCards : notice.source === "EVENT" ? PackageCheck : BellRing;
       return <Link className={notice.source === "NOTICE" && !notice.readAt ? "notice unread" : "notice"} href={href} key={notice.id}><i><Icon size={20} /></i><span><b>{title}</b><small>{packageCode && !detail.includes(packageCode) ? `${detail} · ${packageCode}` : detail}</small><time>{new Intl.DateTimeFormat("es-HN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(notice.createdAt))}</time></span><ChevronRight size={18} /></Link>;
     })}</div> : <aside className="empty-notices"><BellRing size={25} /><span>Aún no hay avisos para tu cuenta. Aquí aparecerán las actualizaciones de tus paquetes cuando cambien de estado.</span></aside>}

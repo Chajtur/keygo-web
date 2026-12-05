@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Barcode, ClipboardCheck, LayoutDashboard, MessageSquareText, PackageSearch, ScanLine, Send, UserRound, UsersRound } from "lucide-react";
+import { Barcode, ClipboardCheck, CreditCard, LayoutDashboard, MessageSquareText, PackageSearch, ReceiptText, ScanLine, Send, UserRound, UsersRound } from "lucide-react";
 
 const links = [
   { href: "/operacion", label: "Resumen", icon: LayoutDashboard },
@@ -11,7 +11,10 @@ const links = [
   { href: "/operacion/despachos", label: "Despachos", icon: Send },
   { href: "/operacion/solicitudes-manuales", label: "Solicitudes manuales", icon: PackageSearch, permission: "shipments.request_on_behalf" },
   { href: "/operacion/recepcion-honduras", label: "Recepción HN", icon: Barcode, permission: "shipments.receive_honduras" },
-  { href: "/operacion/entregas", label: "Entregas", icon: ClipboardCheck },
+  { href: "/operacion/facturacion", label: "Facturación", icon: ReceiptText, permission: "invoices.finalize" },
+  { href: "/operacion/pagos", label: "Validar pagos", icon: CreditCard, permission: "payments.review" },
+  { href: "/operacion/metodos-pago", label: "Métodos de pago", icon: CreditCard, permission: "payments.methods_manage" },
+  { href: "/operacion/entregas", label: "Entregas", icon: ClipboardCheck, permission: "deliveries.confirm" },
   { href: "/operacion/clientes", label: "Clientes", icon: UserRound, permission: "customers.read" },
   { href: "/operacion/tickets", label: "Tickets", icon: MessageSquareText },
   { href: "/operacion/soporte", label: "FAQs", icon: MessageSquareText },

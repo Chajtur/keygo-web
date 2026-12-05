@@ -16,8 +16,8 @@ export async function PATCH(request: Request, context: Context) {
   const connection = await getDatabase().getConnection();
   try {
     await connection.beginTransaction();
-    const [reports] = await connection.execute<(RowDataPacket & { id: number; orderId: number; amount: string; status: string; customerId: number; methodId: number; reference: string; currency: string })[]>(`
-      SELECT pr.id,pr.order_id orderId,pr.amount,pr.status,po.customer_id customerId,pr.method_id methodId,pr.reference,po.currency
+    const [reports] = await connection.execute<(RowDataPacket & { id: number; orderId: number; orderCode: string; amount: string; status: string; customerId: number; methodId: number; reference: string; currency: string })[]>(`
+      SELECT pr.id,pr.order_id orderId,po.code orderCode,pr.amount,pr.status,po.customer_id customerId,pr.method_id methodId,pr.reference,po.currency
       FROM payment_reports pr JOIN payment_orders po ON po.id=pr.order_id WHERE pr.public_id=? FOR UPDATE`, [publicId]);
     if (!reports.length) { await connection.rollback(); return NextResponse.json({ error: "No se encontró el comprobante." }, { status: 404 }); }
     const report = reports[0];
@@ -26,6 +26,8 @@ export async function PATCH(request: Request, context: Context) {
     if (report.status !== "SUBMITTED") { await connection.rollback(); return NextResponse.json({ error: "Este comprobante ya fue revisado." }, { status: 409 }); }
     if (action === "REJECT") {
       await connection.execute("UPDATE payment_reports SET status='REJECTED', reviewed_by=?, review_reason=? WHERE id=?", [auth.userId, reason, report.id]);
+      await connection.execute("UPDATE payment_orders SET status='REJECTED' WHERE id=? AND status='SUBMITTED'", [report.orderId]);
+      await connection.execute("INSERT INTO notifications (user_id,type,payload) VALUES ((SELECT user_id FROM customers WHERE id=?),'PAYMENT_REJECTED',JSON_OBJECT('title','Comprobante de pago rechazado','detail',?))", [report.customerId, `Motivo: ${reason}`]);
       await connection.commit(); return NextResponse.json({ ok: true, publicId, status: "REJECTED" });
     }
     const [orders] = await connection.execute<(RowDataPacket & { status: string; total: string })[]>("SELECT status,total_snapshot total FROM payment_orders WHERE id=? FOR UPDATE", [report.orderId]);
@@ -55,6 +57,7 @@ export async function PATCH(request: Request, context: Context) {
     }
     await connection.execute("UPDATE payment_reports SET status='APPROVED', reviewed_by=?, review_reason=NULL WHERE id=?", [auth.userId, report.id]);
     await connection.execute("UPDATE payment_orders SET status='PAID' WHERE id=?", [report.orderId]);
+    await connection.execute("INSERT INTO notifications (user_id,type,payload) VALUES ((SELECT user_id FROM customers WHERE id=?),'PAYMENT_CONFIRMED',JSON_OBJECT('title','Pago confirmado','detail',?,'orderCode',?))", [report.customerId, `Orden ${report.orderCode} validada. Los paquetes con saldo cubierto quedaron disponibles para retiro.`, report.orderCode]);
     await connection.commit(); return NextResponse.json({ ok: true, publicId, status: "APPROVED", packagesReviewed: items.length });
   } catch (error) {
     await connection.rollback(); console.error("Payment review error:", error);

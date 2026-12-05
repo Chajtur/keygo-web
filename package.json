@@ -8,7 +8,8 @@
     "start": "next start -p $PORT",
     "lint": "eslint",
     "email:verify": "node scripts/verify-email.mjs",
-    "test:flow": "node scripts/test-flow.mjs"
+    "test:flow": "node scripts/test-flow.mjs",
+    "seed:test-packages": "node scripts/seed-test-packages.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

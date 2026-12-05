@@ -6,6 +6,31 @@ import { getDatabase } from "@/server/db/mysql";
 
 export const dynamic = "force-dynamic";
 type Charge = { packageCode?: unknown; amount?: unknown };
+
+export async function GET() {
+  const auth = await authorizeStaffPermission("invoices.finalize", "TGU");
+  if (!auth.ok) return NextResponse.json({ error: auth.status === 401 ? "Inicia sesión con una cuenta de empleado." : "No tienes permiso para finalizar facturas en Honduras." }, { status: auth.status });
+  const database = getDatabase();
+  const [shipments] = await database.execute<(RowDataPacket & { publicId: string; code: string; method: string; customerName: string; lockerCode: string; receivedAt: string })[]>(`
+    SELECT s.public_id publicId,s.code,s.method,u.full_name customerName,l.code lockerCode,
+           DATE_FORMAT(s.requested_at,'%Y-%m-%d %H:%i:%s') receivedAt
+    FROM shipments s JOIN customers c ON c.id=s.customer_id JOIN users u ON u.id=c.user_id
+    JOIN lockers l ON l.customer_id=c.id
+    WHERE s.status='RECEIVED_HN' AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.shipment_id=s.id)
+    ORDER BY s.requested_at,s.id`);
+  if (!shipments.length) return NextResponse.json({ shipments: [] }, { headers: { "Cache-Control": "no-store" } });
+  const ids = shipments.map((item) => item.publicId);
+  const [packages] = await database.execute<(RowDataPacket & { shipmentPublicId: string; code: string; tracking: string | null; description: string | null; weightKg: string | null; lengthCm: string | null; widthCm: string | null; heightCm: string | null })[]>(`
+    SELECT s.public_id shipmentPublicId,p.code,p.tracking_raw tracking,pa.description,
+           pm.weight_kg weightKg,pm.length_cm lengthCm,pm.width_cm widthCm,pm.height_cm heightCm
+    FROM shipments s JOIN shipment_packages sp ON sp.shipment_id=s.id JOIN packages p ON p.id=sp.package_id
+    LEFT JOIN prealerts pa ON pa.id=p.prealert_id
+    LEFT JOIN package_measurements pm ON pm.id=sp.confirmed_measurement_id
+    WHERE s.public_id IN (${ids.map(() => "?").join(",")}) AND p.logistic_status IN ('RECEIVED_HN','PAYMENT_PENDING')
+    ORDER BY s.id,p.id`, ids);
+  return NextResponse.json({ shipments: shipments.map((shipment) => ({ ...shipment, packages: packages.filter((item) => item.shipmentPublicId === shipment.publicId).map((item) => ({ code: item.code, tracking: item.tracking, description: item.description, weightKg: item.weightKg, lengthCm: item.lengthCm, widthCm: item.widthCm, heightCm: item.heightCm })) })).filter((shipment) => shipment.packages.length > 0) }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function POST(request: Request) {
   let body: { shipmentPublicId?: unknown; currency?: unknown; packages?: unknown };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Solicitud inválida." }, { status: 400 }); }

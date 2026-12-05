@@ -6,7 +6,7 @@ import { getDatabase } from "@/server/db/mysql";
 
 export const dynamic = "force-dynamic";
 type RequestRow = RowDataPacket & { publicId: string; code: string; method: "AIR" | "SEA"; requestedAt: string; customerName: string; consolidationCode: string | null; consolidationPublicId: string | null; packageCount: number; packageCodes: string; totalWeightKg: string | null; totalVolumeM3: string | null };
-type BatchShipmentRow = RowDataPacket & { batchCode: string; publicId: string; shipmentCode: string; customerName: string; consolidationCode: string | null; consolidationPublicId: string | null; packageCount: number; packageCodes: string };
+type BatchShipmentRow = RowDataPacket & { batchCode: string; batchStatus: string; publicId: string; shipmentCode: string; shipmentStatus: string; customerName: string; consolidationCode: string | null; consolidationPublicId: string | null; packageCount: number; packageCodes: string };
 
 export async function GET() {
   const auth = await authorizeStaffPermission("shipments.dispatch", "MIA");
@@ -32,10 +32,10 @@ export async function GET() {
     JOIN shipments s ON s.id=bs.shipment_id
     LEFT JOIN shipment_packages sp ON sp.shipment_id=s.id
     LEFT JOIN package_measurements m ON m.id=sp.confirmed_measurement_id
-    WHERE b.status='OPEN'
+    WHERE b.status='OPEN' OR (b.status='DISPATCHED' AND b.dispatched_at>=DATE_SUB(NOW(3),INTERVAL 30 DAY))
     GROUP BY b.id ORDER BY b.id DESC`);
   const [batchShipments] = await getDatabase().execute<BatchShipmentRow[]>(`
-    SELECT b.code batchCode,s.public_id publicId,s.code shipmentCode,u.full_name customerName,
+    SELECT b.code batchCode,b.status batchStatus,s.public_id publicId,s.code shipmentCode,s.status shipmentStatus,u.full_name customerName,
            co.public_id consolidationPublicId,co.code consolidationCode,
            COUNT(p.id) packageCount,GROUP_CONCAT(p.code ORDER BY p.code SEPARATOR ', ') packageCodes
     FROM dispatch_batches b
@@ -46,7 +46,7 @@ export async function GET() {
     LEFT JOIN consolidations co ON co.id=s.consolidation_id
     JOIN shipment_packages sp ON sp.shipment_id=s.id
     JOIN packages p ON p.id=sp.package_id
-    WHERE b.status='OPEN'
+    WHERE b.status='OPEN' OR (b.status='DISPATCHED' AND b.dispatched_at>=DATE_SUB(NOW(3),INTERVAL 30 DAY))
     GROUP BY b.id,s.id
     ORDER BY b.id DESC,s.requested_at,s.id`);
   return NextResponse.json({ requests, batches, batchShipments }, { headers: { "Cache-Control": "no-store" } });

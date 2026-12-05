@@ -35,6 +35,18 @@ export async function PATCH(request: Request, context: Context) {
     const shipmentId = Number(rows[0].id);
     await connection.execute("UPDATE shipments SET status=?, version=version+1 WHERE id=?", [requestedStatus, shipmentId]);
     await connection.execute("INSERT INTO shipment_events (shipment_id, from_status, to_status, actor_id, observation) VALUES (?, ?, ?, ?, ?)", [shipmentId, current, requestedStatus, auth.userId, observation || null]);
+    if (requestedStatus === "DISPATCHED") {
+      const [batchRows] = await connection.execute<(RowDataPacket & { batchId: number })[]>("SELECT bs.batch_id batchId FROM batch_shipments bs JOIN dispatch_batches b ON b.id=bs.batch_id WHERE bs.shipment_id=? LIMIT 1 FOR UPDATE", [shipmentId]);
+      if (batchRows.length) {
+        const batchId = Number(batchRows[0].batchId);
+        const [remaining] = await connection.execute<(RowDataPacket & { count: number | string })[]>(`
+          SELECT COUNT(*) count FROM batch_shipments bs JOIN shipments s ON s.id=bs.shipment_id
+          WHERE bs.batch_id=? AND s.status IN ('ASSIGNED','READY_TO_DISPATCH')`, [batchId]);
+        if (Number(remaining[0]?.count ?? 0) === 0) {
+          await connection.execute("UPDATE dispatch_batches SET status='DISPATCHED',dispatched_at=NOW(3) WHERE id=? AND status='OPEN'", [batchId]);
+        }
+      }
+    }
     const [packages] = await connection.execute<(RowDataPacket & { id: number; code: string; logistic_status: string; warehouse_id: number | null; location_id: number | null })[]>(`
       SELECT p.id,p.code,p.logistic_status,p.warehouse_id,p.location_id FROM shipment_packages sp JOIN packages p ON p.id=sp.package_id WHERE sp.shipment_id=? FOR UPDATE`, [shipmentId]);
     let destination: { warehouseId: number; locationId: number } | null = null;
