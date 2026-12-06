@@ -42,7 +42,7 @@ function authorization(config: StorageConfig, method: string, url: URL, payloadH
   const shortDate = amzDate.slice(0, 8);
   const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
   const canonicalHeaders = `host:${url.host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
-  const canonicalRequest = `${method}\n${url.pathname}\n\n${canonicalHeaders}${signedHeaders}\n${payloadHash}`;
+  const canonicalRequest = `${method}\n${url.pathname}\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
   const scope = `${shortDate}/${config.region}/s3/aws4_request`;
   const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${digest(canonicalRequest)}`;
   const dateKey = hmac(`AWS4${config.secretKey}`, shortDate);
